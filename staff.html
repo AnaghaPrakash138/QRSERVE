@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>QRServe | Kitchen Dashboard</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;700;900&display=swap" rel="stylesheet">
+    <style>body { font-family: 'Inter', sans-serif; }</style>
+</head>
+<body class="bg-slate-900 text-white min-h-screen p-6">
+    <div class="flex justify-between items-center mb-10 border-b border-slate-800 pb-6">
+        <div>
+            <h1 class="text-3xl font-black tracking-tighter text-emerald-400">KITCHEN LIVE</h1>
+            <p class="text-slate-400 text-sm uppercase font-bold tracking-widest">Active Orders: <span id="staffOrderCount" class="text-white">0</span></p>
+        </div>
+        <div class="text-right">
+            <p id="liveClock" class="text-xl font-black text-slate-200"></p>
+            <span class="text-[10px] bg-emerald-500/20 text-emerald-400 px-2 py-1 rounded-full font-bold animate-pulse">● LIVE SYNC</span>
+        </div>
+    </div>
+
+    <div id="staffOrdersList" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+        </div>
+
+    <script>
+    let orders = [];
+
+    // 1. Helper to get CSRF Token for security
+    function getCookie(name) {
+        let cookieValue = null;
+        if (document.cookie && document.cookie !== '') {
+            const cookies = document.cookie.split(';');
+            for (let i = 0; i < cookies.length; i++) {
+                const cookie = cookies[i].trim();
+                if (cookie.substring(0, name.length + 1) === (name + '=')) {
+                    cookieValue = decodeURIComponent(cookie.substring(name.length + 1));
+                    break;
+                }
+            }
+        }
+        return cookieValue;
+    }
+
+    // 2. Fetch data from your working API
+    async function fetchOrders() {
+        try {
+            const response = await fetch('/api/active-orders/');
+            if (response.ok) {
+                orders = await response.json();
+                console.log("Success! Data loaded:", orders);
+                renderDashboard();
+            }
+        } catch (err) {
+            console.error("API Error:", err);
+        }
+    }
+
+    // 3. Render the Dashboard (Updated to match your JSON structure)
+    function renderDashboard() {
+        const list = document.getElementById('staffOrdersList');
+        const count = document.getElementById('staffOrderCount');
+        
+        if (count) count.innerText = orders.length;
+        if (!list) return;
+
+        if (orders.length === 0) {
+            list.innerHTML = '<div class="col-span-full text-center py-20 text-slate-500 text-2xl font-black italic">NO ACTIVE ORDERS 🎉</div>';
+            return;
+        }
+
+        list.innerHTML = orders.map(order => `
+            <div class="bg-slate-800 border-l-8 ${order.status === 'Preparing' ? 'border-blue-500' : 'border-amber-500'} rounded-3xl p-6 shadow-2xl">
+                <div class="flex justify-between items-start mb-4">
+                    <div>
+                        <span class="text-[10px] font-black text-slate-500 uppercase">Order #${order.id}</span>
+                        <h2 class="text-2xl font-black text-white">TABLE ${order.table_number}</h2>
+                    </div>
+                    <span class="text-xs font-bold text-slate-400">${order.time || 'Now'}</span>
+                </div>
+
+                <div class="space-y-3 mb-6">
+                    ${order.items && order.items.length > 0 ? order.items.map(item => `
+                        <div class="bg-slate-700/50 p-3 rounded-2xl border border-slate-700">
+                            <p class="text-lg font-black text-white">${item.menu_item_name}</p>
+                            <div class="flex gap-2 mt-1">
+                                <span class="text-[10px] bg-red-500/20 text-red-400 px-2 py-0.5 rounded font-bold uppercase">${item.spice_level || 'Normal'}</span>
+                                <span class="text-[10px] bg-blue-500/20 text-blue-400 px-2 py-0.5 rounded font-bold uppercase">${item.salt_level || 'Normal'}</span>
+                            </div>
+                            ${item.special_requests ? `
+                                <div class="mt-2 bg-amber-400/10 border border-amber-400/20 p-2 rounded-xl">
+                                    <p class="text-[10px] font-black text-amber-400 uppercase">Note:</p>
+                                    <p class="text-sm text-amber-100 italic">"${item.special_requests}"</p>
+                                </div>
+                            ` : ''}
+                        </div>
+                    `).join('') : '<p class="text-slate-500 italic">No items found</p>'}
+                </div>
+
+                <div class="flex gap-3">
+                    <button onclick="updateStatus(${order.id}, 'Preparing')" class="flex-1 bg-blue-600 hover:bg-blue-500 py-4 rounded-2xl text-xs font-black uppercase transition-all active:scale-95">Prepare</button>
+                    <button onclick="updateStatus(${order.id}, 'Served')" class="flex-1 bg-emerald-600 hover:bg-emerald-500 py-4 rounded-2xl text-xs font-black uppercase transition-all active:scale-95">Ready</button>
+                </div>
+            </div>
+        `).join('');
+    }
+
+    // 4. Update Status function
+    async function updateStatus(id, status) {
+        try {
+            const response = await fetch('/api/order/' + id + '/update/', {
+                method: 'POST',
+                headers: { 
+                    'Content-Type': 'application/json',
+                    'X-CSRFToken': getCookie('csrftoken') 
+                },
+                body: JSON.stringify({ status: status })
+            });
+            if (response.ok) fetchOrders();
+        } catch (err) {
+            console.error("Update failed:", err);
+        }
+    }
+
+    // 5. Initialize
+    setInterval(fetchOrders, 5000);
+    fetchOrders();
+
+    // Clock
+    setInterval(() => {
+        const clock = document.getElementById('liveClock');
+        if (clock) clock.innerText = new Date().toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'});
+    }, 1000);
+</script>

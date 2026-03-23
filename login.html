@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>QRServe Login</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-gray-100 flex items-center justify-center h-screen p-4">
+    {% csrf_token %}<div class="bg-white rounded-3xl shadow-2xl w-full max-w-md overflow-hidden">
+        <div class="flex border-b border-gray-200">
+            <button id="tabSignIn" onclick="showTab('signin')" class="w-1/2 p-4 font-bold text-center bg-gray-50 text-gray-700">Sign In</button>
+            <button id="tabSignUp" onclick="showTab('signup')" class="w-1/2 p-4 font-bold text-center text-gray-400">Sign Up</button>
+        </div>
+
+        <div id="signInPanel" class="p-8">
+            <h2 class="text-2xl font-bold mb-4">Welcome Back</h2>
+            <p class="text-sm text-gray-500 mb-6">Login to your QRServe account</p>
+            <input id="signinUsername" type="text" placeholder="Username" class="w-full mb-4 px-4 py-3 border rounded-xl outline-none focus:ring-2 focus:ring-emerald-500" />
+            <input id="signinPassword" type="password" placeholder="Password" class="w-full mb-4 px-4 py-3 border rounded-xl outline-none focus:ring-2 focus:ring-emerald-500" />
+            <p id="signinError" class="text-red-500 text-sm mb-4 hidden">Invalid username or password.</p>
+            <button onclick="signin()" class="w-full bg-emerald-600 text-white py-3 rounded-xl font-bold hover:bg-emerald-500 transition">Sign In</button>
+        </div>
+
+        <div id="signUpPanel" class="p-8 hidden">
+            <h2 class="text-2xl font-bold mb-4">Create Account</h2>
+            <input id="signupUsername" type="text" placeholder="Username" class="w-full mb-4 px-4 py-3 border rounded-xl outline-none focus:ring-2 focus:ring-emerald-500" />
+            <input id="signupPassword" type="password" placeholder="Password" class="w-full mb-4 px-4 py-3 border rounded-xl outline-none focus:ring-2 focus:ring-emerald-500" />
+            <input id="signupConfirm" type="password" placeholder="Confirm Password" class="w-full mb-4 px-4 py-3 border rounded-xl outline-none focus:ring-2 focus:ring-emerald-500" />
+            <button onclick="signup()" class="w-full bg-emerald-600 text-white py-3 rounded-xl font-bold hover:bg-emerald-500 transition">Create Account</button>
+        </div>
+
+        <div class="p-4 text-center text-sm text-gray-500 border-t border-gray-100">
+            <div class="mt-2">
+                <button onclick="guestLogin()" class="w-full bg-emerald-600 text-white py-2 rounded-xl font-bold hover:bg-emerald-500 transition">Continue as Guest</button>
+                <p class="text-center text-xs text-emerald-700 mt-1 italic">Scan & Order Instantly</p>
+            </div>
+        </div>
+    </div>
+
+<script>
+// 1. GUEST LOGIN (The simplest function)
+function guestLogin() {
+    console.log("Guest button clicked");
+    window.location.href = '/menu/';
+}
+
+// 2. TAB SWITCHING
+function showTab(tab) {
+    const signInPanel = document.getElementById('signInPanel');
+    const signUpPanel = document.getElementById('signUpPanel');
+    
+    if (tab === 'signin') {
+        signInPanel.classList.remove('hidden');
+        signUpPanel.classList.add('hidden');
+    } else {
+        signInPanel.classList.add('hidden');
+        signUpPanel.classList.remove('hidden');
+    }
+}
+
+// 3. SIGN IN (Chef & Existing Customers)
+async function signin() {
+    const user = document.getElementById('signinUsername').value;
+    const pass = document.getElementById('signinPassword').value;
+    const csrfToken = document.querySelector('[name=csrfmiddlewaretoken]').value;
+
+    const formData = new FormData();
+    formData.append('username', user);
+    formData.append('password', pass);
+    formData.append('csrfmiddlewaretoken', csrfToken);
+
+    try {
+        const response = await fetch('/', {
+            method: 'POST',
+            body: formData,
+            headers: { 
+                'X-Requested-With': 'XMLHttpRequest',
+                'X-CSRFToken': csrfToken 
+            }
+        });
+
+        if (response.ok) {
+            window.location.href = response.url;
+        } else {
+            document.getElementById('signinError').classList.remove('hidden');
+        }
+    } catch (err) {
+        console.error("Login Error:", err);
+    }
+}
+
+// 4. SIGN UP (New Customers)
+async function signup() {
+    const user = document.getElementById('signupUsername').value;
+    const pass = document.getElementById('signupPassword').value;
+    const csrfToken = document.querySelector('[name=csrfmiddlewaretoken]').value;
+
+    try {
+        const response = await fetch('/signup/', {
+            method: 'POST',
+            headers: { 
+                'Content-Type': 'application/json',
+                'X-CSRFToken': csrfToken 
+            },
+            body: JSON.stringify({ username: user, password: pass })
+        });
+
+        const result = await response.json();
+        if (response.ok) {
+            window.location.href = result.url;
+        } else {
+            alert(result.error || "Signup failed");
+        }
+    } catch (err) {
+        console.error("Signup Error:", err);
+    }
+}
+
+// Initialize page
+showTab('signin');
+</script>

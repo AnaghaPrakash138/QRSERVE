@@ -1,0 +1,983 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>QRServe | Smart Digital Ordering</title>
+    <!-- Tailwind for modern styling -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        :root { --brand-green: #10b981; }
+        body { 
+            font-family: 'Plus Jakarta Sans', sans-serif; 
+            background-color: #f8fafc; 
+            color: #0f172a; 
+            overflow-x: hidden; 
+            -webkit-tap-highlight-color: transparent;
+        }
+        .glass { background: rgba(255, 255, 255, 0.9); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); }
+        .no-scrollbar::-webkit-scrollbar { display: none; }
+        
+        /* Smooth Drawer Transitions */
+        #cartDrawer { transition: transform 0.4s cubic-bezier(0.4, 0, 0.2, 1); }
+        
+        /* Status Indicating Borders */
+        .status-pending { border-left: 5px solid #f59e0b; }
+        .status-preparing { border-left: 5px solid #3b82f6; }
+        .status-scheduled { border-left: 5px solid #8b5cf6; }
+        .status-served { border-left: 5px solid #10b981; }
+        
+        /* Modern Pill Styles */
+        .filter-pill { transition: all 0.25s ease; cursor: pointer; border: 1px solid #e2e8f0; }
+        .filter-pill.active { 
+            background-color: #10b981; 
+            color: white; 
+            border-color: #10b981; 
+            box-shadow: 0 10px 15px -3px rgba(16, 185, 129, 0.3);
+            transform: translateY(-1px);
+        }
+        
+        /* Customization Level Selectors */
+        .level-option { 
+            transition: all 0.2s; 
+            cursor: pointer; 
+            border: 1px solid #e2e8f0; 
+            background: white; 
+            text-align: center; 
+            font-size: 11px; 
+            font-weight: 700; 
+            text-transform: uppercase; 
+            padding: 10px 0; 
+            border-radius: 14px; 
+            flex: 1; 
+        }
+        .level-option.active { 
+            background: #10b981; 
+            color: white; 
+            border-color: #069c60; 
+            box-shadow: 0 8px 15px rgba(16, 185, 129, 0.25); 
+            transform: scale(1.02); 
+        }
+
+        .star-rating { cursor: pointer; color: #cbd5e1; transition: transform 0.1s; font-size: 1.5rem; }
+        .star-rating.active { color: #f59e0b; }
+        .star-rating:active { transform: scale(1.3); }
+
+        /* AI Voice Pulse Animation */
+        @keyframes pulse-red {
+            0% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.6); }
+            70% { box-shadow: 0 0 0 20px rgba(239, 68, 68, 0); }
+            100% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0); }
+        }
+        .voice-active { animation: pulse-red 1.5s infinite; background-color: #ef4444 !important; }
+
+        .badge { font-size: 10px; font-weight: 800; text-transform: uppercase; padding: 4px 10px; border-radius: 99px; }
+        
+        /* Menu Image Hover */
+        .menu-card:hover img { transform: scale(1.05); }
+        .menu-card img { transition: transform 0.5s ease; }
+
+        .allergen-tag { font-size: 9px; font-weight: 800; padding: 4px 8px; border-radius: 8px; background: #fff1f2; color: #e11d48; border: 1px solid #ffe4e6; }
+        .ingredient-chip { font-size: 11px; color: #64748b; background: white; padding: 4px 10px; border-radius: 8px; border: 1px solid #f1f5f9; }
+    </style>
+</head>
+<body class="pb-32">
+    <script>
+        const loggedInUser = localStorage.getItem('qrserve_logged_in');
+        if (!loggedInUser) {
+            window.location.href = 'login.html';
+        }
+    </script>
+
+    <!-- LOGIN SCREEN -->
+    <div id="authOverlay" class="fixed inset-0 z-[200] bg-white flex flex-col items-center justify-center p-8">
+        <div class="w-full max-sm text-center">
+            <div class="mb-10">
+                <div class="w-20 h-20 bg-emerald-600 rounded-3xl mx-auto flex items-center justify-center shadow-xl shadow-emerald-200 mb-6 rotate-3">
+                    <svg class="w-10 h-10 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M12 4v1m6 11h2m-6 0h-2v4m0-11v3m0 0h.01M12 12h4.01M16 20h4M4 12h4m12 0h.01M5 8h2a1 1 0 001-1V5a1 1 0 00-1-1H5a1 1 0 00-1 1v2a1 1 0 001 1zm12 0h2a1 1 0 001-1V5a1 1 0 00-1-1h-2a1 1 0 00-1 1v2a1 1 0 001 1zM5 20h2a1 1 0 001-1v-2a1 1 0 00-1-1H5a1 1 0 00-1 1v2a1 1 0 001 1z"/></svg>
+                </div>
+                <h1 class="text-3xl font-black text-slate-900 tracking-tight">QRServe</h1>
+                <p class="text-slate-400 font-medium mt-1">Smart Contactless Dining</p>
+            </div>
+            <div class="space-y-4">
+                <input type="text" id="userNameInput" placeholder="Enter your name" class="w-full px-6 py-4 rounded-2xl border border-slate-100 bg-slate-50 outline-emerald-500 font-semibold transition-all">
+                <button onclick="login()" class="w-full bg-emerald-600 text-white font-bold py-4 rounded-2xl shadow-lg shadow-emerald-100 active:scale-95 transition-all">Enter Menu</button>
+                <div class="pt-4 hidden">
+                    <button onclick="login('guest')" class="text-slate-400 font-bold text-sm hover:text-emerald-600 transition-colors">Continue as Guest</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- MAIN INTERFACE -->
+    <div id="appUI" class="hidden opacity-0 transition-opacity duration-500">
+        <!-- Header -->
+        <header class="sticky top-0 z-40 glass border-b border-slate-100 px-6 py-4">
+            <div class="flex justify-between items-center max-w-6xl mx-auto">
+                <div class="flex items-center gap-3">
+                    <div class="w-10 h-10 rounded-full bg-emerald-50 flex items-center justify-center text-emerald-600">
+                        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" stroke-width="2.5"></path></svg>
+                    </div>
+                    <div>
+                        <h1 id="displayUserName" class="text-sm font-black text-slate-900 leading-none mb-1">User</h1>
+                        <p class="text-[10px] text-slate-400 font-bold uppercase tracking-widest">Table 04</p>
+                    </div>
+                </div>
+
+                <!-- Role Switcher -->
+                <div class="flex bg-slate-100 p-1 rounded-xl">
+                    <button id="btnCustomer" onclick="switchRole('customer')" class="px-4 py-1.5 rounded-lg text-[10px] font-black uppercase transition-all bg-white shadow-sm text-emerald-600">Order</button>
+                    <button id="btnStaff" onclick="switchRole('staff')" class="px-4 py-1.5 rounded-lg text-[10px] font-black uppercase transition-all text-slate-500">Kitchen</button>
+                </div>
+
+                <button onclick="toggleCartDrawer()" class="relative p-2.5 bg-slate-50 rounded-xl hover:bg-slate-100 transition-colors">
+                    <svg class="w-5 h-5 text-slate-700" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path d="M16 11V7a4 4 0 00-8 0v4M5 9h14l1 12H4L5 9z" stroke-width="2.5"></path></svg>
+                    <span id="headerCartBadge" class="absolute -top-1 -right-1 bg-red-500 text-white text-[9px] font-black px-1.5 py-0.5 rounded-full border-2 border-white hidden">0</span>
+                </button>
+            </div>
+        </header>
+
+        <!-- CUSTOMER VIEW -->
+        <main id="customerView" class="max-w-4xl mx-auto px-6 mt-8 space-y-10">
+            <!-- Active Tracking -->
+            <section id="activeOrdersSection" class="hidden">
+                <div class="flex items-center gap-2 mb-4">
+                    <div class="w-2 h-2 bg-emerald-500 rounded-full animate-ping"></div>
+                    <h2 class="text-[10px] font-black text-slate-400 uppercase tracking-widest">Live Order Status</h2>
+                </div>
+                <div id="activeOrdersList" class="space-y-4"></div>
+            </section>
+
+            <!-- Search & Voice -->
+            <section class="flex gap-3">
+                <div class="relative flex-grow">
+                    <div class="absolute inset-y-0 left-0 pl-5 flex items-center pointer-events-none">
+                        <svg class="h-4 w-4 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="3" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/></svg>
+                    </div>
+                    <input type="text" id="searchInput" oninput="handleSearch()" placeholder="Search our favorites..." class="block w-full pl-12 pr-4 py-4 bg-white border border-slate-100 rounded-2xl text-sm shadow-sm focus:ring-2 focus:ring-emerald-500 outline-none transition-all">
+                </div>
+                <button id="voiceBtn" onclick="toggleVoice()" class="bg-emerald-600 text-white px-5 rounded-2xl shadow-lg shadow-emerald-100 active:scale-90 transition-all">
+                    <svg id="micIcon" class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M19 11a7 7 0 01-7 7m0 0a7 7 0 01-7-7m7 7v4m0 0H8m4 0h4m-4-8a3 3 0 01-3-3V5a3 3 0 116 0v6a3 3 0 01-3 3z"/></svg>
+                </button>
+                <span id="voiceStatus" class="text-xs text-slate-100 font-black opacity-90 ml-3">Click the mic and say a menu item.</span>
+            </section>
+
+            <!-- Categories -->
+            <section class="flex gap-2 overflow-x-auto no-scrollbar pb-2">
+                <div onclick="setCategory('All')" class="filter-pill active px-6 py-2.5 rounded-full text-xs font-bold whitespace-nowrap">All Items</div>
+                <div onclick="setCategory('Veg')" class="filter-pill px-6 py-2.5 bg-white rounded-full text-xs font-bold whitespace-nowrap">Vegetarian</div>
+                <div onclick="setCategory('Non-Veg')" class="filter-pill px-6 py-2.5 bg-white rounded-full text-xs font-bold whitespace-nowrap">Non-Veg</div>
+                <div onclick="setCategory('Drinks')" class="filter-pill px-6 py-2.5 bg-white rounded-full text-xs font-bold whitespace-nowrap">Drinks</div>
+            </section>
+
+            <!-- Menu Grid -->
+            <section>
+                <div class="flex justify-between items-end mb-6">
+                    <div>
+                        <h2 class="text-2xl font-black text-slate-900 tracking-tight">Today's Menu</h2>
+                        <p class="text-xs text-slate-400 font-medium">Freshly prepared for you</p>
+                    </div>
+                    <span id="resultsCount" class="text-[10px] font-black text-slate-300 uppercase tracking-widest"></span>
+                </div>
+                <div id="menuGrid" class="grid grid-cols-1 sm:grid-cols-2 gap-5"></div>
+            </section>
+        </main>
+
+        <!-- KITCHEN VIEW -->
+        <main id="staffView" class="hidden max-w-4xl mx-auto px-6 mt-8 space-y-6">
+            <div class="flex justify-between items-center bg-slate-900 p-6 rounded-[32px] text-white">
+                <div>
+                    <h2 class="text-xl font-black tracking-tight">Kitchen Monitor</h2>
+                    <p class="text-[10px] text-slate-400 font-bold uppercase tracking-widest mt-1">Live Management</p>
+                </div>
+                <div class="flex gap-2">
+                    <div class="bg-white/10 px-3 py-1 rounded-full text-[10px] font-black">ORDERS: <span id="staffOrderCount">0</span></div>
+                </div>
+            </div>
+            <div id="staffOrdersList" class="grid grid-cols-1 gap-4"></div>
+        </main>
+    </div>
+
+    <!-- PRODUCT MODAL -->
+    <div id="detailsModal" class="fixed inset-0 z-[150] hidden flex items-end sm:items-center justify-center p-0 sm:p-6 bg-slate-900/60 backdrop-blur-sm transition-opacity duration-300">
+        <div class="bg-white w-full max-w-lg rounded-t-[40px] sm:rounded-[40px] p-8 shadow-2xl relative overflow-y-auto max-h-[92vh] no-scrollbar transform transition-transform duration-300 translate-y-full sm:translate-y-0" id="modalContent">
+            
+            <div class="w-12 h-1.5 bg-slate-100 rounded-full mx-auto mb-8 sm:hidden"></div>
+
+            <div class="flex flex-col items-center text-center mb-8">
+                <div id="modalTypeBadge" class="mb-3"></div>
+                <h2 id="modalItemName" class="text-3xl font-black text-slate-900 leading-tight"></h2>
+                <div id="modalItemRating" class="flex justify-center gap-1 mt-2"></div>
+                <div id="customLevelSummary" class="text-xs text-slate-500 mt-2 uppercase tracking-wider font-bold"></div>
+            </div>
+
+            <div class="bg-slate-50 p-6 rounded-[32px] mb-8">
+                <h4 class="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-3">Chef's Description</h4>
+                <p id="modalDescription" class="text-sm text-slate-600 leading-relaxed font-medium mb-4"></p>
+                
+                <div class="border-t border-slate-200 pt-3 mt-3">
+                    <h4 class="text-[9px] font-black text-slate-400 uppercase tracking-widest mb-2">Detailed Ingredients</h4>
+                    <div id="modalIngredientsList" class="flex flex-wrap gap-2 mb-4"></div>
+                </div>
+
+                <div id="allergenSection" class="border-t border-slate-200 pt-3">
+                    <h4 class="text-[9px] font-black text-slate-400 uppercase tracking-widest mb-2">Allergens Check</h4>
+                    <div id="allergenList" class="flex flex-wrap gap-2"></div>
+                </div>
+            </div>
+
+            <!-- Customization Grid -->
+            <div class="grid grid-cols-1 gap-6 mb-8">
+                <!-- Spiciness -->
+                <div id="spicyControl">
+                    <h4 class="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-3">Spiciness Level</h4>
+                    <div class="flex gap-2" id="spicySelector">
+                        <div onclick="setLevel('spicy', 'Mild')" class="level-option">Mild</div>
+                        <div onclick="setLevel('spicy', 'Medium')" class="level-option active">Medium</div>
+                        <div onclick="setLevel('spicy', 'Hot')" class="level-option">Hot</div>
+                    </div>
+                </div>
+
+                <!-- Salt Level -->
+                <div id="saltControl">
+                    <h4 class="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-3">Salt Level</h4>
+                    <div class="flex gap-2" id="saltSelector">
+                        <div onclick="setLevel('salt', 'Low')" class="level-option">Low</div>
+                        <div onclick="setLevel('salt', 'Normal')" class="level-option active">Normal</div>
+                        <div onclick="setLevel('salt', 'Extra')" class="level-option">Extra</div>
+                    </div>
+                </div>
+
+                <!-- Sweetness (For Drinks) -->
+                <div id="sweetnessControl" class="hidden">
+                    <h4 class="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-3">Sweetness</h4>
+                    <div class="flex gap-2" id="sweetnessSelector">
+                        <div onclick="setLevel('sweetness', 'Less')" class="level-option">Less</div>
+                        <div onclick="setLevel('sweetness', 'Normal')" class="level-option active">Normal</div>
+                        <div onclick="setLevel('sweetness', 'Extra')" class="level-option">Extra</div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Special Requests -->
+            <div class="mb-8">
+                <h4 class="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-3">Special Requests</h4>
+                <textarea id="specialRequestInput" placeholder="E.g. No onions, make it extra crispy, allergy to peanuts..." class="w-full bg-slate-50 border border-slate-100 rounded-[24px] px-6 py-4 text-sm font-medium text-slate-700 focus:ring-2 focus:ring-emerald-500 outline-none transition-all resize-none h-24"></textarea>
+            </div>
+
+            <!-- Add-ons -->
+            <div class="space-y-3 mb-8">
+                <label class="bg-slate-50 p-5 rounded-2xl flex justify-between items-center cursor-pointer hover:bg-slate-100 transition-colors">
+                    <div>
+                        <span class="block text-sm font-bold text-slate-800">Double Portion</span>
+                        <span class="text-[10px] text-slate-400 font-bold">+ ₹60.00</span>
+                    </div>
+                    <input type="checkbox" id="extraPortionCheck" class="w-6 h-6 accent-emerald-600 rounded-lg">
+                </label>
+                
+                <div class="bg-slate-50 p-5 rounded-2xl">
+                    <div class="flex justify-between items-center">
+                        <span class="text-sm font-bold text-slate-800">Schedule Delivery</span>
+                        <input type="checkbox" id="scheduleToggle" onchange="toggleTimePicker()" class="w-5 h-5 accent-purple-600">
+                    </div>
+                    <div id="timePickerContainer" class="hidden mt-4">
+                        <input type="time" id="scheduledTime" class="w-full bg-white border border-slate-100 rounded-xl px-4 py-3 text-sm font-bold text-purple-700 outline-none">
+                    </div>
+                </div>
+            </div>
+
+            <div class="flex gap-4">
+                <button onclick="closeDetails()" class="flex-1 bg-slate-100 text-slate-500 font-bold py-5 rounded-[24px] hover:bg-slate-200 transition-colors">Cancel</button>
+                <button onclick="addToCart()" class="flex-[2] bg-emerald-600 text-white font-bold py-5 rounded-[24px] shadow-lg shadow-emerald-100 active:scale-95 transition-all">
+                    Add to Cart • ₹<span id="modalItemPrice">0</span>
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Bottom Bar -->
+    <div id="cartBar" class="fixed bottom-8 left-6 right-6 z-50 transform translate-y-40 transition-transform duration-700 max-w-lg mx-auto">
+        <button onclick="toggleCartDrawer()" class="w-full bg-slate-900 text-white rounded-[28px] p-5 shadow-2xl flex justify-between items-center group">
+            <div class="flex items-center gap-3">
+                <div class="bg-emerald-500 text-white text-[10px] font-black w-6 h-6 flex items-center justify-center rounded-full group-hover:scale-110 transition-transform">
+                    <span id="cartCount">0</span>
+                </div>
+                <span class="font-bold text-sm uppercase tracking-widest">View Order</span>
+            </div>
+            <span class="font-black text-xl">₹<span id="cartTotal">0</span></span>
+        </button>
+    </div>
+
+    <!-- CART DRAWER -->
+    <div id="cartDrawer" class="fixed inset-y-0 right-0 w-full max-sm bg-white z-[170] shadow-2xl transform translate-x-full flex flex-col">
+        <div class="p-8 border-b flex justify-between items-center bg-slate-50">
+            <div>
+                <h2 class="font-black text-slate-900 text-xl tracking-tight">Your Tray</h2>
+                <p class="text-[10px] text-slate-400 font-bold uppercase tracking-widest mt-1">Review before firing</p>
+            </div>
+            <button onclick="toggleCartDrawer()" class="w-10 h-10 flex items-center justify-center rounded-full bg-white shadow-sm text-slate-400 hover:text-slate-900">✕</button>
+        </div>
+        
+        <div id="cartItemList" class="flex-grow overflow-y-auto p-8 space-y-4 no-scrollbar">
+            <!-- Items populated by JS -->
+        </div>
+
+        <div class="p-8 border-t bg-slate-50 space-y-6">
+            <div class="flex justify-between items-center px-2">
+                <span class="text-sm font-bold text-slate-400 uppercase tracking-widest">Subtotal</span>
+                <span class="text-3xl font-black text-slate-900">₹<span id="drawerTotal">0</span></span>
+            </div>
+            <button onclick="placeOrder()" class="w-full bg-emerald-600 text-white rounded-[24px] py-6 font-black text-lg shadow-xl shadow-emerald-100 active:scale-[0.98] transition-all">FIRE TO KITCHEN</button>
+        </div>
+    </div>
+    <script>
+        function getCookie(name) {
+        let cookieValue = null;
+        if (document.cookie && document.cookie !== '') {
+            const cookies = document.cookie.split(';');
+            for (let i = 0; i < cookies.length; i++) {
+                const cookie = cookies[i].trim();
+                if (cookie.substring(0, name.length + 1) === (name + '=')) {
+                    cookieValue = decodeURIComponent(cookie.substring(name.length + 1));
+                    break;
+                }
+            }
+        }
+        return cookieValue;
+    }
+    // --- DATA & STATE ---
+    // We only need to define these once!
+    let menuItems = []; // Initially empty, will be filled by Django
+    let cart = [];
+    let orders = [];
+    let activeCategory = 'All';
+    let searchQuery = '';
+    let currentItem = null;
+    let selectedSpicy = 'Medium';
+    let selectedSweetness = 'Normal';
+    let selectedSalt = 'Normal';
+
+    /**
+     * Fetches real menu items from the Django database
+     */
+
+     async function updateStatus(orderId, newStatus) {
+    try {
+        const response = await fetch(`/api/order/${orderId}/update/`, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'X-CSRFToken': getCookie('csrftoken') // Using the helper we added earlier
+            },
+            body: JSON.stringify({ status: newStatus })
+        });
+
+        if (response.ok) {
+            // 1. Update the local data so the UI refreshes immediately
+            const orderIndex = orders.findIndex(o => o.id === orderId);
+            if (orderIndex !== -1) {
+                orders[orderIndex].status = newStatus;
+            }
+            
+            // 2. Redraw the dashboard
+            renderStaffDashboard();
+            
+            // 3. Optional: Voice feedback for the chef
+            if (newStatus === 'Served') speak("Order marked as served.");
+        } else {
+            alert("Failed to update status. Check server connection.");
+        }
+    } catch (error) {
+        console.error("Update Error:", error);
+    }
+}
+    async function fetchMenuFromDatabase() {
+    try {
+        const response = await fetch('/api/menu/');
+        const data = await response.json();
+        
+        menuItems = data.map(item => {
+            // Fix: If Admin says 'Vegetarian', change it to 'Veg' for the filter buttons
+            let typeMapping = item.diet;
+            if (item.diet === 'Vegetarian') typeMapping = 'Veg';
+            if (item.diet === 'Non-Vegetarian') typeMapping = 'Non-Veg';
+
+            return {
+                id: item.id,
+                name: item.name,
+                price: item.price,
+                type: typeMapping,      // Now matches your 'Veg' / 'Non-Veg' buttons
+                description: item.info, // Correctly takes 'info' from Django
+                img: item.image_url,
+                category: item.category || "Mains",
+                isPopular: item.is_popular
+            };
+        });
+
+        console.log("Menu Items Loaded:", menuItems);
+        renderMenu(); 
+    } catch (error) {
+        console.error("Error loading menu:", error);
+    }
+}
+
+    // This starts the fetch process the moment the page finishes loading
+    window.onload = fetchMenuFromDatabase;
+
+    // --- YOUR OTHER FUNCTIONS (renderMenu, addToCart, etc.) START HERE ---
+        // --- CORE FUNCTIONS ---
+        function login() {
+            const loggedInUser = localStorage.getItem('qrserve_logged_in');
+            const name = loggedInUser === 'guest' ? 'Guest' : loggedInUser || 'User';
+            document.getElementById('displayUserName').innerText = name;
+            
+            const overlay = document.getElementById('authOverlay');
+            const app = document.getElementById('appUI');
+            
+            overlay.classList.add('opacity-0');
+            setTimeout(() => {
+                overlay.classList.add('hidden');
+                app.classList.remove('hidden');
+                setTimeout(() => app.classList.add('opacity-100'), 50);
+                renderMenu();
+                speak(`Welcome to QR Serve, ${name}. Tap a dish to begin.`);
+            }, 300);
+        }
+
+        function switchRole(role) {
+            const isCust = role === 'customer';
+            document.getElementById('customerView').classList.toggle('hidden', !isCust);
+            document.getElementById('staffView').classList.toggle('hidden', isCust);
+            
+            // Toggle Button Styling
+            document.getElementById('btnCustomer').className = isCust ? 'px-4 py-1.5 rounded-lg text-[10px] font-black uppercase bg-white shadow-sm text-emerald-600' : 'px-4 py-1.5 rounded-lg text-[10px] font-black uppercase text-slate-500';
+            document.getElementById('btnStaff').className = !isCust ? 'px-4 py-1.5 rounded-lg text-[10px] font-black uppercase bg-white shadow-sm text-emerald-600' : 'px-4 py-1.5 rounded-lg text-[10px] font-black uppercase text-slate-500';
+            
+            if(!isCust) renderStaffDashboard();
+            else renderActiveOrders();
+        }
+
+        // --- MENU LOGIC ---
+        function renderMenu() {
+    const grid = document.getElementById('menuGrid');
+    if (!grid) return;
+
+    const filtered = menuItems.filter(item => {
+        const match = item.name.toLowerCase().includes(searchQuery.toLowerCase());
+        
+        if (activeCategory === 'Vegetarian') {
+            return match && (item.type === 'Veg' || item.category === 'Veg');
+        }
+        
+        const cat = activeCategory === 'All' || 
+                    item.type === activeCategory || 
+                    item.category === activeCategory;
+        
+        return match && cat;
+    });
+
+    // 1. Update the results count display
+    const resultsCountElement = document.getElementById('resultsCount');
+    if (resultsCountElement) {
+        resultsCountElement.innerText = `${filtered.length} Dishes Found`;
+    }
+
+    // 2. Clear and check if empty
+    if (filtered.length === 0) {
+        grid.innerHTML = `<div class="col-span-full text-center py-10 text-gray-400 font-bold">0 DISHES FOUND</div>`;
+        return;
+    }
+
+    // 3. Draw the cards using .map().join('')
+    grid.innerHTML = filtered.map(item => {
+        // Safety check for ratings: Default to 4.5 if no ratings exist in Django yet
+        const ratings = item.ratings && item.ratings.length > 0 ? item.ratings : [4, 5];
+        const avg = (ratings.reduce((a, b) => a + b, 0) / ratings.length).toFixed(1);
+
+        return `
+        <div onclick="openDetails(${item.id})" class="menu-card bg-white p-4 rounded-[32px] border border-slate-100 flex gap-5 shadow-sm hover:shadow-xl hover:shadow-slate-100 transition-all cursor-pointer group">
+            <div class="relative flex-shrink-0 overflow-hidden rounded-[24px] w-28 h-28">
+                <img src="${item.img}" class="w-full h-full object-cover group-hover:scale-110 transition-transform duration-500">
+                ${item.isPopular ? `<div class="absolute top-2 left-2 bg-amber-400 text-white text-[8px] font-black px-2 py-1 rounded-full uppercase shadow-lg">Bestseller</div>` : ''}
+            </div>
+            <div class="flex-grow flex flex-col justify-between py-1">
+                <div>
+                    <div class="flex justify-between items-start mb-1">
+                        <h3 class="font-black text-slate-900 text-base group-hover:text-emerald-600 transition-colors">${item.name}</h3>
+                        <span class="font-black text-slate-900 text-sm">₹${item.price}</span>
+                    </div>
+                    <div class="flex items-center gap-2">
+                        <span class="text-[8px] font-black px-2 py-0.5 rounded-md ${item.type === 'Veg' ? 'bg-emerald-50 text-emerald-600' : 'bg-red-50 text-red-600'} uppercase tracking-tighter">${item.type}</span>
+                        <span class="text-[9px] text-amber-500 font-bold">★ ${avg}</span>
+                    </div>
+                </div>
+                <p class="text-[10px] text-slate-400 font-bold uppercase tracking-widest mt-2">Personalize ➔</p>
+            </div>
+        </div>
+        `;
+    }).join('');
+} // <--- This closing bracket is critical!
+        function setCategory(cat) {
+            activeCategory = cat;
+            document.querySelectorAll('.filter-pill').forEach(p => p.classList.toggle('active', p.innerText.includes(cat)));
+            renderMenu();
+        }
+
+        function handleSearch() {
+            searchQuery = document.getElementById('searchInput').value.toLowerCase();
+            renderMenu();
+        }
+
+        // --- MODAL & CART ---
+        function openDetails(id) {
+    // 1. Find the item (Ensure id types match)
+    currentItem = menuItems.find(i => String(i.id) === String(id));
+    
+    if (!currentItem) {
+        console.error("Item not found!");
+        return;
+    }
+
+    // 2. Basic Info
+    document.getElementById('modalItemName').innerText = currentItem.name;
+    document.getElementById('modalDescription').innerText = currentItem.description || "No description available";
+    document.getElementById('modalItemPrice').innerText = currentItem.price;
+    
+    // 3. Badge Logic
+    const typeBadge = document.getElementById('modalTypeBadge');
+    if (typeBadge) {
+        typeBadge.innerHTML = `<span class="badge ${currentItem.type === 'Veg' ? 'bg-emerald-50 text-emerald-600' : 'bg-red-50 text-red-600'}">${currentItem.type}</span>`;
+    }
+
+    // 4. Reset Inputs
+    selectedSpicy = 'Medium';
+    selectedSalt = 'Normal';
+    selectedSweetness = 'Normal';
+    const specialInput = document.getElementById('specialRequestInput');
+    if (specialInput) specialInput.value = "";
+    
+    // 5. Ingredients List (ADDED SAFETY GUARD)
+    const ingredList = document.getElementById('modalIngredientsList');
+    if (ingredList) {
+        // If Django doesn't have ingredients yet, show a default or empty
+        const ingredients = currentItem.ingredients || ['Fresh Ingredients']; 
+        ingredList.innerHTML = ingredients.map(ing => `<span class="ingredient-chip">${ing}</span>`).join('');
+    }
+
+    // 6. Allergens logic (ADDED SAFETY GUARD)
+    const allergenSection = document.getElementById('allergenSection');
+    const allergenList = document.getElementById('allergenList');
+    if (allergenSection && allergenList) {
+        if (currentItem.allergens && currentItem.allergens.length > 0) {
+            allergenSection.classList.remove('hidden');
+            allergenList.innerHTML = currentItem.allergens.map(a => `<span class="allergen-tag">${a}</span>`).join('');
+        } else {
+            allergenSection.classList.add('hidden');
+        }
+    }
+
+    // 7. Controls visibility
+    const isDrink = currentItem.category === 'Drinks';
+    document.getElementById('spicyControl').classList.remove('hidden');
+    document.getElementById('saltControl').classList.remove('hidden');
+    const sweetControl = document.getElementById('sweetnessControl');
+    if (sweetControl) sweetControl.classList.toggle('hidden', !isDrink);
+
+    updateLevelSummary();
+
+    // 8. Show Modal
+    const modal = document.getElementById('detailsModal');
+    const content = document.getElementById('modalContent');
+    
+    if (modal && content) {
+        modal.classList.remove('hidden');
+        setTimeout(() => {
+            content.classList.remove('translate-y-full');
+            content.classList.add('translate-y-0');
+        }, 10);
+    }
+}
+
+        function closeDetails() {
+    const modal = document.getElementById('detailsModal');
+    const content = document.getElementById('modalContent');
+    
+    if (!content || !modal) return;
+
+    // 1. Start the "Slide Down" animation
+    content.classList.remove('translate-y-0');
+    content.classList.add('translate-y-full');
+
+    // 2. Wait for the animation (300ms) then hide the background
+    setTimeout(() => {
+        modal.classList.add('hidden');
+        
+        // 3. CLEANUP: Reset the current item so the memory is fresh
+        currentItem = null; 
+        
+        // 4. Reset the scroll position of the modal for the next item
+        content.scrollTop = 0;
+    }, 300);
+}
+
+        function addToCart() {
+    // 1. Safety Check: Stop if no item is currently selected
+    if (!currentItem) return;
+
+    const hasExtra = document.getElementById('extraPortionCheck').checked;
+    const specialReq = document.getElementById('specialRequestInput').value.trim();
+    
+    // 2. Build the Order Item
+    const itemToAdd = {
+        ...currentItem, // This carries over the 'id' from Django
+        cartId: Date.now(),
+        
+        // FIX: Ensure the price is treated as a Number so math works
+        finalPrice: Number(currentItem.price) + (hasExtra ? 60 : 0),
+        
+        customs: {
+            spicy: selectedSpicy,
+            sweet: selectedSweetness,
+            salt: selectedSalt,
+            extra: hasExtra,
+            specialRequest: specialReq
+        },
+        isScheduled: document.getElementById('scheduleToggle').checked,
+        time: document.getElementById('scheduledTime').value
+    };
+    
+    // 3. Add to your tray
+    cart.push(itemToAdd);
+    
+    // 4. UI Updates
+    updateCart();
+    closeDetails();
+    
+    // 5. Feedback
+    if (typeof speak === "function") {
+        speak(`Added ${currentItem.name} to tray.`);
+    }
+}
+        function updateCart() {
+            const total = cart.reduce((acc, curr) => acc + curr.finalPrice, 0);
+            document.getElementById('cartTotal').innerText = total;
+            document.getElementById('drawerTotal').innerText = total;
+            document.getElementById('cartCount').innerText = cart.length;
+            document.getElementById('headerCartBadge').innerText = cart.length;
+            
+            document.getElementById('headerCartBadge').classList.toggle('hidden', cart.length === 0);
+            document.getElementById('cartBar').classList.toggle('translate-y-40', cart.length === 0);
+            document.getElementById('cartBar').classList.toggle('translate-y-0', cart.length > 0);
+        }
+
+        function placeOrder() {
+    if (cart.length === 0) {
+        alert("Your tray is empty!");
+        return;
+    }
+
+    // 1. Prepare the data - We MUST include the 'customs' object here
+    const orderData = {
+        table_number: "T-04", 
+        items: cart.map(item => ({
+            menu_item_id: item.id,
+            quantity: 1,
+            // This 'customs' object contains spicy, salt, and specialRequest
+            customs: item.customs 
+        }))
+    };
+
+    fetch('/api/order/', {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json',
+            'X-CSRFToken': getCookie('csrftoken')
+        },
+        body: JSON.stringify(orderData)
+    })
+    .then(response => {
+        if (!response.ok) throw new Error('Network response was not ok');
+        return response.json();
+    })
+    .then(data => {
+        if (data.status === 'success' || data.id) {
+            alert("Order Successful! Check the Admin Panel.");
+            
+            // Optional: If you want to show the order in your "Active Orders" dashboard
+            // orders.push(data.new_order_data); // You'd need this from your view
+            
+            cart = []; 
+            updateCart();
+            if (typeof toggleCartDrawer === "function") toggleCartDrawer();
+            if (typeof renderActiveOrders === "function") renderActiveOrders();
+        }
+    })
+    .catch(error => {
+        console.error('Error:', error);
+        alert("Order failed. Check your Django terminal!");
+    });
+}
+        function renderStaffDashboard() {
+    const list = document.getElementById('staffOrdersList');
+    if (!list) return;
+
+    // Filter logic: 'orders' is now populated from your fetch('/api/active-orders/')
+    const activeKitchenOrders = orders.filter(o => o.status !== 'Served');
+    
+    const countElement = document.getElementById('staffOrderCount');
+    if (countElement) countElement.innerText = activeKitchenOrders.length;
+
+    list.innerHTML = activeKitchenOrders.map(order => {
+        // Safety check: ensure order.items exists
+        const orderItems = order.items || [];
+        
+        return `
+        <div class="bg-white p-6 rounded-[32px] border border-slate-100 shadow-md">
+            <div class="flex justify-between items-start mb-6">
+                <div class="flex-grow">
+                    <span class="text-[10px] font-black text-slate-400 uppercase tracking-widest">
+                        ID: ${order.id} • TABLE: ${order.table_number || 'T-04'}
+                    </span>
+                    <div class="mt-2 space-y-3">
+                        ${orderItems.map(i => {
+                            // Map Django fields to your dashboard labels
+                            const spice = i.spice_level || 'Medium';
+                            const salt = i.salt_level || 'Normal';
+                            const note = i.special_requests || '';
+                            const isDrink = i.category === 'Drinks';
+
+                            return `
+                            <div class="flex flex-col mb-2 border-b border-slate-50 pb-2 last:border-0">
+                                <p class="font-black text-slate-900 text-lg">${i.menu_item_name || i.name}</p>
+                                <div class="flex flex-wrap gap-1 mt-1">
+                                    ${!isDrink ? `
+                                        <span class="text-[9px] bg-red-50 text-red-500 px-2 py-1 rounded-md font-black uppercase">🔥 SPICY: ${spice}</span>
+                                        <span class="text-[9px] bg-blue-50 text-blue-500 px-2 py-1 rounded-md font-black uppercase">🧂 SALT: ${salt}</span>
+                                    ` : `
+                                        <span class="text-[9px] bg-purple-50 text-purple-500 px-2 py-1 rounded-md font-black uppercase">🍬 SWEET: ${i.sweet_level || 'Normal'}</span>
+                                    `}
+                                </div>
+                                ${note ? `
+                                    <div class="mt-2 bg-amber-50 p-3 rounded-2xl border border-amber-100">
+                                        <p class="text-[8px] font-black text-amber-600 uppercase mb-1">Kitchen Note:</p>
+                                        <p class="text-[12px] font-bold text-slate-800">"${note}"</p>
+                                    </div>
+                                ` : ''}
+                            </div>
+                            `;
+                        }).join('')}
+                    </div>
+                </div>
+                <div class="bg-slate-50 p-3 rounded-2xl text-center min-w-[70px] ml-4">
+                    <p class="text-[8px] font-black text-slate-400 uppercase">Status</p>
+                    <p class="text-[11px] font-black text-slate-900 uppercase">${order.status}</p>
+                </div>
+            </div>
+            <div class="flex gap-3 mt-4">
+                <button onclick="updateStatus(${order.id}, 'Preparing')" 
+                    class="flex-1 ${order.status === 'Preparing' ? 'bg-slate-100 text-slate-400 cursor-not-allowed' : 'bg-indigo-600 text-white shadow-indigo-100'} 
+                    py-4 rounded-[20px] text-[10px] font-black uppercase shadow-lg transition-all active:scale-95">
+                    Prepare
+                </button>
+                <button onclick="updateStatus(${order.id}, 'Served')" 
+                    class="flex-1 bg-emerald-600 text-white py-4 rounded-[20px] text-[10px] font-black uppercase shadow-lg shadow-emerald-100 transition-all active:scale-95">
+                    Ready to Serve
+                </button>
+            </div>
+        </div>
+    `}).join('') || '<div class="text-center py-20 text-slate-300 font-bold uppercase tracking-widest">No Active Orders</div>';
+}
+
+        function updateStatus(id, stat) {
+            const order = orders.find(o => o.id === id);
+            if(order) {
+                order.status = stat;
+                if(stat === 'Served') {
+                    speak(`Order ${id} is ready and being served.`);
+                } else if (stat === 'Preparing') {
+                    speak(`Kitchen is now preparing order ${id}.`);
+                }
+                renderStaffDashboard();
+                renderActiveOrders();
+            }
+        }
+        async function refreshDashboard() {
+    try {
+        const response = await fetch('/api/active-orders/');
+        if (response.ok) {
+            // Update the global 'orders' array with real data from Django
+            orders = await response.json(); 
+            renderStaffDashboard(); // This will now draw the "make it tastyyyyy" notes!
+        }
+    } catch (error) {
+        console.error("Sync Error:", error);
+    }
+}
+
+// Check for new orders automatically every 10 seconds
+setInterval(refreshDashboard, 10000);
+// Run once on page load
+refreshDashboard();
+        // --- UTILS ---
+        function toggleCartDrawer() {
+            const drawer = document.getElementById('cartDrawer');
+            const isOpen = !drawer.classList.contains('translate-x-full');
+            drawer.classList.toggle('translate-x-full');
+            
+            if (!isOpen) {
+                const list = document.getElementById('cartItemList');
+                list.innerHTML = cart.map(i => `
+                    <div class="bg-slate-50 p-5 rounded-[24px] flex justify-between items-center group">
+                        <div class="flex-grow">
+                            <p class="font-bold text-slate-900 text-sm">${i.name}</p>
+                            <p class="text-[10px] font-black text-emerald-600 uppercase tracking-tighter mt-1">
+                                ₹${i.finalPrice} • ${i.category === 'Drinks' ? 'Sweet: ' + i.customs.sweet : 'Spicy: ' + i.customs.spicy + ' • Salt: ' + i.customs.salt}
+                            </p>
+                            ${i.customs.specialRequest ? `<p class="text-[10px] text-slate-400 italic mt-1 line-clamp-1">"${i.customs.specialRequest}"</p>` : ''}
+                        </div>
+                        <button onclick="removeFromCart(${i.cartId})" class="w-10 h-10 flex items-center justify-center rounded-xl text-red-300 hover:text-red-500 hover:bg-red-50 transition-all ml-4">✕</button>
+                    </div>
+                `).join('') || '<p class="text-center text-slate-300 font-bold mt-20">EMPTY TRAY</p>';
+            }
+        }
+
+        function removeFromCart(id) {
+            cart = cart.filter(i => i.cartId !== id);
+            updateCart();
+            toggleCartDrawer();
+            toggleCartDrawer(); // Refresh list
+        }
+
+        function updateLevelSummary() {
+            const summary = document.getElementById('customLevelSummary');
+            if (!summary) return;
+            const isDrink = currentItem?.category === 'Drinks';
+            const spicyText = `Spicy: ${selectedSpicy}`;
+            const saltText = `Salt: ${selectedSalt}`;
+            const sweetText = `Sweet: ${selectedSweetness}`;
+
+            if (isDrink) {
+                summary.innerText = `${sweetText} • ${spicyText} • ${saltText}`;
+            } else {
+                summary.innerText = `${spicyText} • ${saltText} • ${sweetText}`;
+            }
+        }
+
+        function setLevel(type, val) {
+            if(type === 'spicy') selectedSpicy = val;
+            else if(type === 'salt') selectedSalt = val;
+            else selectedSweetness = val;
+            
+            document.querySelectorAll(`#${type}Selector .level-option`).forEach(opt => {
+                opt.classList.toggle('active', opt.innerText === val);
+            });
+
+            updateLevelSummary();
+        }
+
+        function toggleTimePicker() {
+            document.getElementById('timePickerContainer').classList.toggle('hidden', !document.getElementById('scheduleToggle').checked);
+        }
+
+        // --- AI VOICE & SPEECH ---
+        function speak(text) {
+            if (!window.speechSynthesis) return;
+            const msg = new SpeechSynthesisUtterance(text);
+            msg.rate = 1.05;
+            msg.pitch = 1.1;
+            window.speechSynthesis.speak(msg);
+        }
+
+        let recognition;
+        const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+        if (SpeechRecognition) {
+            recognition = new SpeechRecognition();
+            recognition.continuous = false;
+            recognition.lang = 'en-US';
+            recognition.interimResults = false;
+            recognition.maxAlternatives = 1;
+
+            recognition.onresult = (e) => {
+                const text = e.results[0][0].transcript.toLowerCase();
+                const found = menuItems.find(i => text.includes(i.name.toLowerCase()));
+                if(found) {
+                    speak(`Found ${found.name}. Opening options for you.`);
+                    openDetails(found.id);
+                    setVoiceStatus(`Heard: ${text}. Opening ${found.name}.`);
+                } else {
+                    speak("Sorry, I couldn't find that dish. Try again?");
+                    setVoiceStatus(`Heard: ${text}. Dish not found.`, true);
+                }
+                isListening = false;
+                document.getElementById('voiceBtn').classList.remove('voice-active');
+            };
+
+            recognition.onnomatch = () => {
+                speak("I didn't catch that. Please say the dish name again.");
+                setVoiceStatus('No speech match, try again.');
+            };
+
+            recognition.onerror = (event) => {
+                const errMsg = event.error || 'unknown';
+                speak("Voice recognition error occurred. Please allow microphone access and try again.");
+                console.warn('Speech recognition error', errMsg);
+                isListening = false;
+                document.getElementById('voiceBtn').classList.remove('voice-active');
+                setVoiceStatus(`Error: ${errMsg}.`, true);
+            };
+
+            recognition.onend = () => {
+                if (isListening) {
+                    isListening = false;
+                    document.getElementById('voiceBtn').classList.remove('voice-active');
+                }
+                setVoiceStatus('Ready. Tap the mic to speak.');
+            };
+        }
+
+        function setVoiceStatus(text, isError = false) {
+            const status = document.getElementById('voiceStatus');
+            if (status) {
+                status.innerText = text;
+                status.classList.toggle('text-red-500', isError);
+                status.classList.toggle('text-slate-100', !isError);
+            }
+        }
+
+        let isListening = false;
+        function toggleVoice() {
+            if(!recognition) { speak("Voice features are not available on this browser."); setVoiceStatus('Voice not supported in this browser', true); return; }
+            const btn = document.getElementById('voiceBtn');
+
+            if (isListening) {
+                // Stop current session
+                btn.classList.remove('voice-active');
+                try {
+                    recognition.stop();
+                } catch (err) {
+                    console.warn('Error stopping recognition', err);
+                }
+                isListening = false;
+                setVoiceStatus('Voice recognition stopped. Tap to speak again.');
+                return;
+            }
+
+            // Start new session
+            btn.classList.add('voice-active');
+            setVoiceStatus('Listening... please say a dish name.');
+            try {
+                recognition.start();
+                isListening = true;
+            } catch (err) {
+                console.warn('Voice recognition start failed', err);
+                speak('Unable to start voice recognition. Check microphone permission and try again.');
+                btn.classList.remove('voice-active');
+                isListening = false;
+                setVoiceStatus('Failed to start voice recognition. Grant mic permission and retry.', true);
+            }
+        }
+    </script>
+</body>
+</html>
